@@ -199,8 +199,7 @@ sealed class Hub : Form, IMessageFilter
                 {
                     var card = ModeCard(i, Display.Modes[i] == active);
                     modeCards.Add(card);
-                    page.Controls.Add(card);
-                    page.Controls.SetChildIndex(card, page.Controls.IndexOf(addCard));
+                    page.Insert(card, addCard);
                 }
             }
             skipped.Text = Display.SkippedLines.Count == 0 ? "" : "Skipped in modes.txt, fix or remove these lines by hand:\n" + string.Join("\n", Display.SkippedLines);
@@ -407,8 +406,9 @@ sealed class Hub : Form, IMessageFilter
             note.Visible = known;
             for (int i = 0; i < presets.Length; i++)
             {
-                presets[i].Visible = known && i < status.Stages.Count;
-                if (!presets[i].Visible) continue;
+                bool shown = known && i < status.Stages.Count;
+                presets[i].Visible = shown;
+                if (!shown) continue;
                 var stage = status.Stages[i];
                 presets[i].Marked = i == status.ActiveStage;
                 presets[i].Subtitle = (presets[i].Marked ? "In use" : "Click to use") + (stage[0] == stage[1] ? ""

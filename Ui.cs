@@ -266,6 +266,10 @@ sealed class TextBlock : Painted
 // The page is a vertical stack of full-width children, each as tall as it asks to be.
 sealed class Page : Panel
 {
+    // Not Controls: WinForms reorders that to match the windows' stacking when a child that started hidden is first shown,
+    // which moved headers and cards out of place.
+    readonly List<Control> order = new List<Control>();
+
     public Page()
     {
         AutoScroll = true;
@@ -292,12 +296,26 @@ sealed class Page : Panel
         }
     }
 
+    protected override void OnControlAdded(ControlEventArgs e) { order.Add(e.Control); base.OnControlAdded(e); }
+    protected override void OnControlRemoved(ControlEventArgs e) { order.Remove(e.Control); base.OnControlRemoved(e); }
+
+    // Adds a child just above another, such as a new mode card above "Add a mode".
+    public void Insert(Control child, Control before)
+    {
+        Controls.Add(child);
+        order.Remove(child);
+        order.Insert(order.IndexOf(before), child);
+        PerformLayout();
+    }
+
     protected override void OnLayout(LayoutEventArgs e)
     {
         int width = ClientSize.Width - Padding.Horizontal;
         int y = Padding.Top;
-        foreach (Control child in Controls)
+        for (int i = 0; i < order.Count; i++)
         {
+            var child = order[i];
+            child.TabIndex = i;
             if (!child.Visible) continue;
             y += child.Margin.Top;
             int height = child.GetPreferredSize(new Size(width, 0)).Height;

@@ -257,6 +257,16 @@ static class SelfTest
             choice.Value = 90;
             expect("a missing choice is added in order", string.Join(",", choice.Values), "30,60,90,120");
         }
+        using (var page = new Page { Size = new Size(400, 2000) })
+        {
+            var rows = "first second third".Split(' ').Select(t => new TextBlock(t, Ui.TextFont, Ui.Text, System.Windows.Forms.Padding.Empty)).ToArray();
+            page.Controls.Add(rows[0]);
+            page.Controls.Add(rows[2]);
+            page.Insert(rows[1], rows[2]);
+            page.Controls.SetChildIndex(rows[2], 0);
+            page.PerformLayout();
+            expect("the page keeps the order children were placed in", string.Join(" ", rows.OrderBy(r => r.Top).Select(r => r.Text)), "first second third");
+        }
         expect("typed DPI is cleaned, rounded and kept in range", string.Join(" ", new[] { "1,200", "1234 DPI", "10", "99999", "", "abc" }
             .Select(t => NumberBox.Parse(t, 50, 30000, 50, 800))), "1200 1250 50 30000 800 800");
         expect("sleep labels", Wlmouse.SleepLabel(30) + ", " + Wlmouse.SleepLabel(120) + ", " + Wlmouse.SleepLabel(0), "30 seconds, 2 minutes, Never");
