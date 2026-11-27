@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nook Hub Mockup</title>
+<style>
+:root {
+  --page: #050505;
+  --window: #1c1c1c;
+  --pane: #202020;
+  --card: #2b2b2b;
+  --card-hover: #323232;
+  --line: #3a3a3a;
+  --text: #ffffff;
+  --muted: #a6a6a6;
+  --accent: #60cdff;
+  --accent-text: #000000;
+  --taskbar: #1f1f1f;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--text); font: 14px "Segoe UI Variable Text", "Segoe UI", sans-serif; padding: 32px 16px 64px; }
+.glyph { font-family: "Segoe Fluent Icons", "Segoe MDL2 Assets"; font-style: normal; }
+h1 { font: 600 20px "Segoe UI Variable Display", "Segoe UI", sans-serif; margin: 0 0 6px; }
+.lead { color: var(--muted); margin: 0 0 24px; max-width: 760px; line-height: 1.5; }
+.wrap { max-width: 1040px; margin: 0 auto; }
+.step { font-weight: 600; margin: 32px 0 10px; color: var(--muted); text-transform: uppercase; font-size: 12px; letter-spacing: .06em; }
+
+/* Taskbar corner */
+.taskbar { display: flex; align-items: center; gap: 4px; background: var(--taskbar); border-top: 1px solid #2d2d2d; height: 48px; padding: 0 12px; border-radius: 8px; width: fit-content; }
+.tray { width: 32px; height: 40px; display: grid; place-items: center; border-radius: 4px; position: relative; font-size: 16px; }
+.tray:hover { background: #2d2d2d; }
+.tray .steam { position: absolute; top: 9px; left: 12px; width: 8px; height: 3px; border-left: 1px solid #fff; border-right: 1px solid #fff; }
+.tray .digits { font: 600 13px "Segoe UI", sans-serif; letter-spacing: -.5px; }
+.tray.system { color: #fff; }
+.clock { font-size: 12px; text-align: right; line-height: 1.35; margin-left: 10px; }
+.tray-row { display: flex; gap: 32px; align-items: flex-start; flex-wrap: wrap; }
+.menu { background: #2c2c2c; border: 1px solid #3d3d3d; border-radius: 8px; padding: 4px; width: 220px; box-shadow: 0 8px 24px #0008; }
+.menu div { padding: 7px 12px; border-radius: 4px; display: flex; justify-content: space-between; }
+.menu div:hover { background: #383838; }
+.menu hr { border: 0; border-top: 1px solid #3d3d3d; margin: 4px 0; }
+.menu div { justify-content: flex-start; gap: 12px; }
+.menu .glyph { width: 16px; text-align: center; font-size: 14px; }
+.note { color: var(--muted); font-size: 13px; line-height: 1.5; max-width: 420px; }
+
+/* Hub window */
+.window { background: var(--window); border: 1px solid #333; border-radius: 8px; overflow: hidden; box-shadow: 0 16px 48px #000c; }
+/* Logo starts in the same 20px column as the nav icons, and "Nook" lines up with the nav labels. */
+.titlebar { height: 40px; display: flex; align-items: center; padding-left: 20px; gap: 12px; font-size: 12px; }
+.titlebar .logo { width: 20px; display: grid; place-items: center; }
+
+.logo-mark { font-size: 16px; width: 1em; height: 1em; position: relative; display: inline-block; color: #fff; }
+.logo-a::before { content: ""; position: absolute; right: .0625em; bottom: .0625em; width: .8125em; height: .8125em; border-right: .0625em solid; border-bottom: .0625em solid; border-bottom-right-radius: .25em; }
+.logo-a::after { content: ""; position: absolute; right: .25em; bottom: .25em; width: .3125em; height: .3125em; border-radius: .0625em; background: currentColor; }
+.logo-b::before { content: ""; position: absolute; inset: .0625em; border: .0625em solid; border-radius: .25em; }
+.logo-b::after { content: "N"; position: absolute; inset: 0; display: grid; place-items: center; font: 600 .5625em/1 "Segoe UI", sans-serif; }
+.logo-c::before { content: ""; position: absolute; left: .0625em; top: .0625em; width: .8125em; height: .8125em; border-left: .0625em solid; border-top: .0625em solid; border-top-left-radius: .25em; }
+.logo-c::after { content: ""; position: absolute; right: .125em; bottom: .125em; width: .4375em; height: .4375em; border: .0625em solid; border-radius: 50%; }
+.logos { display: flex; gap: 16px; flex-wrap: wrap; }
+.logos .option { background: #111; border: 1px solid #222; border-radius: 8px; padding: 16px; display: flex; gap: 18px; align-items: center; min-width: 240px; }
+.logos .option.picked { border-color: var(--accent); }
+.logos .sizes { display: flex; gap: 14px; align-items: flex-end; }
+.logos small { color: var(--muted); font-size: 12px; display: block; margin-top: 4px; line-height: 1.4; }
+.titlebar .controls { margin-left: auto; display: flex; }
+.titlebar .controls span { width: 46px; height: 40px; display: grid; place-items: center; font-size: 10px; }
+.body { display: grid; grid-template-columns: 220px 1fr; min-height: 640px; }
+nav { padding: 4px 8px; }
+nav button { all: unset; display: flex; align-items: center; gap: 12px; width: 100%; padding: 9px 12px; border-radius: 4px; cursor: pointer; position: relative; box-sizing: border-box; }
+nav button:hover { background: #2d2d2d; }
+nav button.active { background: #2d2d2d; }
+nav button.active::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 2px; background: var(--accent); }
+nav .glyph { font-size: 16px; width: 20px; text-align: center; }
+main { background: var(--pane); border-top-left-radius: 8px; padding: 24px 32px 32px; }
+main h2 { font: 600 28px "Segoe UI Variable Display", "Segoe UI", sans-serif; margin: 0 0 18px; }
+section { display: none; }
+section.shown { display: block; }
+.group { font-weight: 600; margin: 22px 0 8px; }
+.card { background: var(--card); border-radius: 6px; padding: 14px 16px; display: flex; align-items: center; gap: 16px; margin-bottom: 3px; }
+.card .label { flex: 1; }
+.card .label small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+.card .icon { font-size: 18px; width: 24px; text-align: center; }
+
+.toggle { display: flex; align-items: center; gap: 10px; color: var(--muted); }
+.switch { width: 40px; height: 20px; border-radius: 10px; border: 1px solid #9a9a9a; position: relative; cursor: pointer; }
+.switch::after { content: ""; position: absolute; width: 12px; height: 12px; border-radius: 50%; background: #cfcfcf; top: 3px; left: 4px; transition: left .15s; }
+.switch.on { background: var(--accent); border-color: var(--accent); }
+.switch.on::after { background: #000; left: 22px; }
+
+select, .box { background: #2f2f2f; color: var(--text); border: 1px solid #3c3c3c; border-bottom-color: #8a8a8a; border-radius: 4px; padding: 6px 10px; font: inherit; min-width: 130px; }
+.seg { display: flex; border: 1px solid #3c3c3c; border-radius: 4px; overflow: hidden; flex-wrap: wrap; }
+.seg span { padding: 6px 11px; cursor: pointer; border-right: 1px solid #3c3c3c; }
+.seg span:last-child { border-right: 0; }
+.seg span.on { background: var(--accent); color: var(--accent-text); font-weight: 600; }
+.seg span.off { color: #555; cursor: not-allowed; }
+input[type=range] { accent-color: var(--accent); width: 220px; }
+.value { min-width: 48px; text-align: right; font-variant-numeric: tabular-nums; }
+.btn { background: #373737; border: 1px solid #444; border-radius: 4px; padding: 6px 14px; cursor: pointer; }
+.btn.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 600; }
+
+.hero { background: var(--card); border-radius: 6px; padding: 18px 20px; display: flex; gap: 20px; align-items: center; margin-bottom: 3px; }
+.hero .big { font-size: 40px; }
+.hero h3 { margin: 0; font-size: 18px; font-weight: 600; }
+.hero p { margin: 3px 0 0; color: var(--muted); font-size: 12px; }
+.battery { margin-left: auto; text-align: right; }
+.battery b { font: 600 28px "Segoe UI Variable Display", "Segoe UI"; }
+.bar { width: 140px; height: 6px; background: #3a3a3a; border-radius: 3px; margin-top: 6px; overflow: hidden; }
+.bar i { display: block; height: 100%; width: 53%; background: #fff; }
+
+.stages { display: flex; gap: 8px; flex-wrap: wrap; }
+.stage { background: #2f2f2f; border: 1px solid #3c3c3c; border-radius: 6px; padding: 8px 12px; min-width: 86px; cursor: pointer; }
+.stage small { display: block; color: var(--muted); font-size: 11px; }
+.stage b { font-size: 16px; font-variant-numeric: tabular-nums; }
+.stage.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.stage.add { display: grid; place-items: center; color: var(--muted); border-style: dashed; }
+
+.mode { display: flex; align-items: center; gap: 14px; }
+.radio { width: 18px; height: 18px; border-radius: 50%; border: 1px solid #9a9a9a; }
+.radio.on { border: 5px solid var(--accent); }
+.arrows { color: var(--muted); display: flex; gap: 12px; font-size: 12px; }
+
+.footer-note { color: var(--muted); font-size: 12px; margin-top: 18px; line-height: 1.5; }
+.callouts { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin-top: 16px; }
+.callouts div { background: #111; border: 1px solid #222; border-radius: 8px; padding: 12px 14px; color: var(--muted); font-size: 13px; line-height: 1.5; }
+.callouts b { color: var(--text); display: block; margin-bottom: 4px; }
+
+@media (max-width: 760px) {
+  .body { grid-template-columns: 1fr; }
+  nav { display: flex; overflow-x: auto; }
+  nav button { width: auto; }
+  main { padding: 18px 16px; border-radius: 0; }
+  .card { flex-wrap: wrap; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Nook: one app, three tray icons, one hub</h1>
+  <p class="lead">Mockup for review. Nothing here is built yet. The three icons stay exactly as they are now and still toggle with a left-click. Right-click any of them to open Nook, the hub below, where everything can be changed. The hub follows the Windows dark look; the mouse page uses the same settings OpenMouse can change on a WLmouse.</p>
+
+  <div class="step">1 · Taskbar corner (unchanged look)</div>
+  <div class="tray-row">
+    <div>
+      <div class="taskbar">
+        <div class="tray system glyph">&#xE70E;</div>
+        <div class="tray glyph" title="Resolution Switch: Native 2560×1440">&#xE9A6;</div>
+        <div class="tray" title="Stay Awake: on"><span class="glyph">&#xEC32;</span><span class="steam"></span></div>
+        <div class="tray" title="Mouse battery: 53%"><span class="digits">53</span></div>
+        <div class="tray system glyph">&#xE701;</div>
+        <div class="tray system glyph">&#xE767;</div>
+        <div class="clock">9:41 AM<br>27/11/2026</div>
+      </div>
+      <p class="note" style="margin-top:10px">Same order as now: display, cup, battery. Each can be hidden from General if you don't want it.</p>
+    </div>
+    <div class="menu">
+      <div><span class="logo-mark logo-a" style="font-size:14px"></span>Open Nook</div>
+      <hr>
+      <div><span class="glyph">&#xE7E8;</span>Exit</div>
+    </div>
+    <p class="note">Right-click on any of the three icons gives just these two. Left-click does the icon's own thing: display goes to the next mode, the cup turns on or off, and the battery opens Nook on the Mouse page, since it has nothing to toggle.</p>
+  </div>
+
+  <div class="step">Logo (pick one; A is in the mockup)</div>
+  <div class="logos">
+    <div class="option picked"><div class="sizes"><span class="logo-mark logo-a"></span><span class="logo-mark logo-a" style="font-size:48px"></span></div><div><b>A · Tucked in</b><small>A right-hand corner with something sitting in it: a nook, like the tray corner of the taskbar.</small></div></div>
+    <div class="option"><div class="sizes"><span class="logo-mark logo-b"></span><span class="logo-mark logo-b" style="font-size:48px"></span></div><div><b>B · N tile</b><small>Plain letter in a rounded square.</small></div></div>
+    <div class="option"><div class="sizes"><span class="logo-mark logo-c"></span><span class="logo-mark logo-c" style="font-size:48px"></span></div><div><b>C · Corner and dot</b><small>An open corner with a ring tucked under it.</small></div></div>
+  </div>
+  <p class="note" style="margin-top:10px">Drawn in the same thin white lines as the tray icons. The same mark becomes the exe's icon and the hub's title-bar icon.</p>
+
+  <div class="step">2 · The hub (click the pages on the left)</div>
+  <div class="window">
+    <div class="titlebar">
+      <span class="logo"><span class="logo-mark logo-a"></span></span>Nook
+      <div class="controls"><span class="glyph">&#xE921;</span><span class="glyph">&#xE922;</span><span class="glyph">&#xE8BB;</span></div>
+    </div>
+    <div class="body">
+      <nav>
+        <button data-page="display"><span class="glyph">&#xE7F4;</span>Display</button>
+        <button data-page="awake"><span class="glyph">&#xEC32;</span>Stay awake</button>
+        <button data-page="mouse" class="active"><span class="glyph">&#xE962;</span>Mouse</button>
+        <button data-page="general"><span class="glyph">&#xE713;</span>General</button>
+      </nav>
+      <main>
+
+        <section id="display">
+          <h2>Display</h2>
+          <div class="group">Modes</div>
+          <div class="card mode"><div class="radio on"></div><div class="label">Native<small>2560 × 1440 · 165 Hz</small></div><div class="arrows"><span class="glyph">&#xE70E;</span><span class="glyph">&#xE70D;</span><span class="glyph">&#xE74D;</span></div></div>
+          <div class="card mode"><div class="radio"></div><div class="label">Stretched<small>1920 × 1080 · 165 Hz · stretched to fill</small></div><div class="arrows"><span class="glyph">&#xE70E;</span><span class="glyph">&#xE70D;</span><span class="glyph">&#xE74D;</span></div></div>
+          <div class="card"><span class="icon glyph">&#xE710;</span><div class="label">Add a mode<small>Pick a resolution, refresh rate and whether to stretch</small></div><span class="btn">Add</span></div>
+          <p class="footer-note">Each left-click on the display icon goes to the next mode in this list, top to bottom, then back to the first.</p>
+        </section>
+
+        <section id="awake">
+          <h2>Stay awake</h2>
+          <div class="card"><span class="icon glyph">&#xEC32;</span><div class="label">Keep the PC awake<small>Same as clicking the cup</small></div><div class="toggle">On <div class="switch on"></div></div></div>
+          <div class="group">While it's on</div>
+          <div class="card"><div class="label">Nudge the mouse every<small>Moves it 1 pixel and back so apps see activity</small></div><select><option>30 seconds</option><option selected>1 minute</option><option>2 minutes</option><option>4 minutes</option></select></div>
+          <div class="card"><div class="label">Black out the screens<small>Covers every screen and hides the cursor, so the OLED doesn't burn in</small></div><div class="toggle">On <div class="switch on"></div></div></div>
+          <div class="card"><div class="label">Black out after<small>With no real keyboard or mouse input from you</small></div><select><option>1 minute</option><option selected>3 minutes</option><option>5 minutes</option><option>10 minutes</option></select></div>
+          <div class="card"><div class="label">Start on<small>Turn the cup on whenever Nook starts</small></div><div class="toggle">Off <div class="switch"></div></div></div>
+        </section>
+
+        <section id="mouse" class="shown">
+          <h2>Mouse</h2>
+          <div class="hero">
+            <span class="glyph big">&#xE962;</span>
+            <div><h3>WLmouse Beast X Max</h3><p>Connected through the receiver · Profile 1 · Firmware 1.0.6</p></div>
+            <div class="battery"><b>53%</b><div class="bar"><i></i></div><p style="margin-top:4px;color:var(--muted);font-size:12px">Not charging</p></div>
+          </div>
+
+          <div class="group">DPI</div>
+          <div class="card" style="display:block">
+            <div class="stages">
+              <div class="stage"><small>Stage 1</small><b>400</b></div>
+              <div class="stage on"><small>Stage 2 · active</small><b>800</b></div>
+              <div class="stage"><small>Stage 3</small><b>1600</b></div>
+              <div class="stage"><small>Stage 4</small><b>3200</b></div>
+              <div class="stage add"><span class="glyph">&#xE710;</span></div>
+            </div>
+            <p class="footer-note" style="margin-top:10px">Up to 6 stages, 50 to 30,000 in steps of 50. Click a stage to make it active, double-click to change its number. The DPI button on the mouse cycles through them.</p>
+          </div>
+
+          <div class="group">Performance</div>
+          <div class="card"><div class="label">Polling rate<small>How often the mouse reports. Higher uses more battery</small></div>
+            <div class="seg"><span>125</span><span>250</span><span>500</span><span class="on">1000</span><span>2000</span><span>4000</span><span>8000</span></div></div>
+          <div class="card"><div class="label">Lift-off distance<small>How high you can lift it before tracking stops</small></div>
+            <div class="seg"><span class="on">Low</span><span>Medium</span><span>High</span></div></div>
+          <div class="card"><div class="label">Click debounce<small>Ignores a second click this soon after the first</small></div><input type="range" min="0" max="15" value="2"><span class="value">2 ms</span></div>
+          <div class="card"><div class="label">Motion Sync<small>Lines sensor reads up with polling for smoother tracking, adds a little delay</small></div><div class="toggle">On <div class="switch on"></div></div></div>
+          <div class="card"><div class="label">High-speed mode<small>Faster sensor; uses more battery</small></div><div class="toggle">Off <div class="switch"></div></div></div>
+          <div class="card"><div class="label">Turbo mode<small>Locks the sensor at 20K FPS. Needs high-speed mode on</small></div><div class="toggle">Off <div class="switch"></div></div></div>
+
+          <div class="group">Sensor</div>
+          <div class="card"><div class="label">Sensor angle<small>Rotates tracking if you hold the mouse at a slant</small></div><input type="range" min="-30" max="30" value="0"><span class="value">0°</span></div>
+          <div class="card"><div class="label">Angle snapping<small>Straightens near-straight lines</small></div><div class="toggle">Off <div class="switch"></div></div></div>
+          <div class="card"><div class="label">Ripple control<small>Smooths jitter at very high DPI</small></div><div class="toggle">Off <div class="switch"></div></div></div>
+
+          <div class="group">Power and buttons</div>
+          <div class="card"><div class="label">Sleep after<small>The mouse sleeps when left alone this long</small></div><select><option>30 seconds</option><option selected>1 minute</option><option>2 minutes</option><option>5 minutes</option><option>10 minutes</option><option>30 minutes</option><option>Never</option></select></div>
+          <div class="card"><div class="label">Button combinations<small>The mouse's own shortcuts, such as holding two buttons to switch profile</small></div><div class="toggle">On <div class="switch on"></div></div></div>
+
+          <p class="footer-note">Changes go to the mouse straight away and are read back to check the mouse kept them. They're stored in the mouse, so they still apply on another PC. The battery is read all the time in the background. While the mouse sleeps, the last level stays shown at full brightness. If you change a setting while it's asleep, Nook sends it again when the mouse wakes.</p>
+        </section>
+
+        <section id="general">
+          <h2>General</h2>
+          <div class="card"><span class="icon glyph">&#xE7E8;</span><div class="label">Start with Windows</div><div class="toggle">On <div class="switch on"></div></div></div>
+          <div class="group">Taskbar icons</div>
+          <div class="card"><span class="icon glyph">&#xE9A6;</span><div class="label">Display mode</div><div class="toggle">Shown <div class="switch on"></div></div></div>
+          <div class="card"><span class="icon glyph">&#xEC32;</span><div class="label">Stay awake cup</div><div class="toggle">Shown <div class="switch on"></div></div></div>
+          <div class="card"><span class="icon"><b style="font-size:13px">53</b></span><div class="label">Mouse battery</div><div class="toggle">Shown <div class="switch on"></div></div></div>
+          <div class="group">About</div>
+          <div class="card"><div class="label">Nook 1.0.0<small>Free and open source under AGPL-3.0. Mouse settings come from OpenMouse; battery reading from HaloBattery.</small></div><span class="btn">GitHub</span><span class="btn">Check for updates</span></div>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+  <div class="callouts">
+    <div><b>One download</b>Nook.exe replaces ResolutionSwitch.exe, MouseNudge.exe and MouseBattery.exe. First start moves your saved display modes and Start with Windows across.</div>
+    <div><b>Icons don't change</b>Same white icon-font look, same line weight, nothing dims. The hub is the only new window.</div>
+    <div><b>Mouse support</b>WLmouse models OpenMouse supports (Beast X, Mini, X Pro, Max, Sword X). Other mice show battery and settings as "not supported" instead of guessing.</div>
+  </div>
+</div>
+<script>
+document.querySelectorAll('nav button').forEach(function (button) {
+  button.addEventListener('click', function () {
+    document.querySelectorAll('nav button').forEach(function (b) { b.classList.toggle('active', b === button); });
+    document.querySelectorAll('section').forEach(function (s) { s.classList.toggle('shown', s.id === button.dataset.page); });
+  });
+});
+document.querySelectorAll('.switch').forEach(function (s) {
+  s.addEventListener('click', function () {
+    s.classList.toggle('on');
+    var label = s.previousSibling;
+    if (label && label.nodeType === 3) label.textContent = s.classList.contains('on') ? (label.textContent.trim() === 'Hidden' || label.textContent.trim() === 'Shown' ? 'Shown ' : 'On ') : (label.textContent.trim() === 'Shown' ? 'Hidden ' : 'Off ');
+  });
+});
+document.querySelectorAll('.seg').forEach(function (seg) {
+  seg.addEventListener('click', function (e) {
+    if (e.target.tagName !== 'SPAN' || e.target.classList.contains('off')) return;
+    seg.querySelectorAll('span').forEach(function (s) { s.classList.toggle('on', s === e.target); });
+  });
+});
+document.querySelectorAll('.stage:not(.add)').forEach(function (stage) {
+  stage.addEventListener('click', function () {
+    document.querySelectorAll('.stage:not(.add)').forEach(function (s, i) {
+      s.classList.toggle('on', s === stage);
+      s.querySelector('small').textContent = 'Stage ' + (i + 1) + (s === stage ? ' · active' : '');
+    });
+  });
+});
+document.querySelectorAll('input[type=range]').forEach(function (range) {
+  var out = range.nextElementSibling;
+  range.addEventListener('input', function () { out.textContent = range.value + (range.max === '15' ? ' ms' : '°'); });
+});
+</script>
+</body>
+</html>
