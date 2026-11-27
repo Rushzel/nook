@@ -163,25 +163,11 @@ sealed class Hub : Form, IMessageFilter
         return toggle;
     }
 
-    // A drop-down of whole numbers; a value not in the list (hand-edited, or set by other software) is added so it still shows.
-    ComboBox Choices(int[] values, Func<int, string> label, Action<int> picked)
+    static Choice Choices(int[] values, Func<int, string> label, Action<int> picked)
     {
-        var box = Ui.DropDown(Ui.Scaled(150));
-        box.Format += (s, e) => e.Value = label((int)e.ListItem);
-        foreach (var value in values) box.Items.Add(value);
-        box.SelectionChangeCommitted += (s, e) => { if (box.SelectedItem is int) picked((int)box.SelectedItem); };
+        var box = new Choice(values, label);
+        box.Picked += (s, e) => picked(box.Value);
         return box;
-    }
-
-    static void Choose(ComboBox box, int value)
-    {
-        if (!box.Items.Contains(value))
-        {
-            int at = 0;
-            while (at < box.Items.Count && (int)box.Items[at] < value) at++;
-            box.Items.Insert(at, value);
-        }
-        if (!value.Equals(box.SelectedItem)) box.SelectedItem = value;
     }
 
     // Display
@@ -291,9 +277,9 @@ sealed class Hub : Form, IMessageFilter
         syncs.Add(() =>
         {
             on.On = StayAwake.On;
-            Choose(nudge, StayAwake.NudgeSeconds);
+            nudge.Value = StayAwake.NudgeSeconds;
             cover.On = StayAwake.CoverOn;
-            Choose(after, StayAwake.CoverMinutes);
+            after.Value = StayAwake.CoverMinutes;
             startOn.On = StayAwake.StartOn;
         });
         return page;
@@ -328,14 +314,14 @@ sealed class Hub : Form, IMessageFilter
         var dpiCard = new Card("Stage DPI", "", dpi, removeStage);
         var dpiGroup = Group("DPI");
 
-        var polling = new Segmented(PollingChoices.Select(r => r.ToString()).ToArray());
+        var polling = new Steps(PollingChoices.Select(r => r.ToString()).ToArray());
         polling.Picked += (s, e) =>
         {
             int hz = PollingChoices[polling.Selected];
             Mouse.Send("polling", c => c.SetPolling(hz), st => st.PollingHz = hz);
         };
         var pollingCard = new Card("Polling rate", "How often the mouse reports. Higher uses more battery", polling);
-        var liftOff = new Segmented(Wlmouse.LiftOffNames);
+        var liftOff = new Steps(Wlmouse.LiftOffNames);
         liftOff.Picked += (s, e) =>
         {
             string name = Wlmouse.LiftOffNames[liftOff.Selected];
@@ -426,7 +412,7 @@ sealed class Hub : Form, IMessageFilter
                 liftOff.Selected = Array.IndexOf(Wlmouse.LiftOffNames, status.LiftOff);
                 debounce.Value = Math.Max(0, status.Debounce);
                 if (status.Angle.HasValue) angle.Value = status.Angle.Value;
-                if (status.Sleep >= 0) Choose(sleep, status.Sleep == 0 ? Wlmouse.SleepNever : status.Sleep);
+                if (status.Sleep >= 0) sleep.Value = status.Sleep == 0 ? Wlmouse.SleepNever : status.Sleep;
                 SetFlag(motion, status.MotionSync);
                 SetFlag(highSpeed, status.HighSpeed);
                 SetFlag(turbo, status.Turbo);

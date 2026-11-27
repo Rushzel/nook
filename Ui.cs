@@ -15,6 +15,8 @@ static class Ui
     [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
 
     const int DarkTitleBar = 20;
+    const int CornerPreference = 33;
+    const int BorderColour = 34;
     const int CaptionColour = 35;
 
     public static readonly Color Window = Color.FromArgb(0x1c, 0x1c, 0x1c);
@@ -75,6 +77,17 @@ static class Ui
             int on = 1, colour = Window.R | Window.G << 8 | Window.B << 16;
             DwmSetWindowAttribute(form.Handle, DarkTitleBar, ref on, sizeof(int));
             DwmSetWindowAttribute(form.Handle, CaptionColour, ref colour, sizeof(int));
+        };
+    }
+
+    // Windows 11 rounds the window and draws its border; older Windows ignores both and keeps a square popup.
+    public static void RoundPopup(Control popup, Color border)
+    {
+        popup.HandleCreated += (s, e) =>
+        {
+            int round = 2, colour = border.R | border.G << 8 | border.B << 16;
+            DwmSetWindowAttribute(popup.Handle, CornerPreference, ref round, sizeof(int));
+            DwmSetWindowAttribute(popup.Handle, BorderColour, ref colour, sizeof(int));
         };
     }
 
@@ -447,86 +460,300 @@ sealed class Toggle : Painted
     }
 }
 
-sealed class Segmented : Painted
+// A slider that stops only on its options and skips those in Off. Like Slider, it sends Picked when a drag ends or a key moves it.
+sealed class Steps : Painted
 {
     public readonly string[] Options;
     public readonly HashSet<int> Off = new HashSet<int>();
-    int selected = -1;
+    readonly int edge;
+    int selected = -1, start;
+    bool dragging;
     public event EventHandler Picked;
 
-    public Segmented(params string[] options)
+    public Steps(params string[] options)
     {
         Options = options;
-        AccessibleRole = AccessibleRole.List;
-        int width = options.Sum(o => TextRenderer.MeasureText(o, Ui.StrongFont).Width + Ui.Scaled(22));
-        Size = new Size(width, Ui.Scaled(32));
+        AccessibleRole = AccessibleRole.Slider;
+        edge = Math.Max(Ui.Scaled(10), options.Max(o => TextRenderer.MeasureText(o, Ui.SmallFont).Width) / 2 + Ui.Scaled(2));
+        Size = new Size(Ui.Scaled(options.Length > 3 ? 320 : 200) + 2 * edge, Ui.Scaled(48));
     }
 
     public int Selected
     {
         get { return selected; }
-        set { if (selected != value) { selected = value; Invalidate(); } }
+        set { if (!dragging && selected != value) { selected = value; Invalidate(); } }
     }
 
     protected override string AccessibleText { get { return selected >= 0 ? Options[selected] : ""; } }
 
-    Rectangle Segment(int index)
+    int TrackY { get { return Ui.Scaled(14); } }
+
+    int X(int index) { return Options.Length < 2 ? Width / 2 : edge + index * (Width - 2 * edge) / (Options.Length - 1); }
+
+    // The option nearest x that isn't in Off, or -1 when every option is off.
+    public static int Nearest(int[] positions, ICollection<int> off, int x)
     {
-        int x = 0;
-        for (int i = 0; i < index; i++) x += TextRenderer.MeasureText(Options[i], Ui.StrongFont).Width + Ui.Scaled(22);
-        return new Rectangle(x, 0, TextRenderer.MeasureText(Options[index], Ui.StrongFont).Width + Ui.Scaled(22), Height);
+        int best = -1;
+        for (int i = 0; i < positions.Length; i++)
+            if (!off.Contains(i) && (best < 0 || Math.Abs(positions[i] - x) < Math.Abs(positions[best] - x))) best = i;
+        return best;
     }
 
-    void Pick(int index)
+    int Nearest(int x) { return Nearest(Enumerable.Range(0, Options.Length).Select(X).ToArray(), Off, x); }
+
+    void Set(int index, bool commit)
     {
-        if (index < 0 || index >= Options.Length || index == selected || Off.Contains(index)) return;
-        Selected = index;
+        if (index < 0 || index == selected) return;
+        selected = index;
+        Invalidate();
         AccessibilityNotifyClients(AccessibleEvents.ValueChange, -1);
-        if (Picked != null) Picked(this, EventArgs.Empty);
+        if (commit && Picked != null) Picked(this, EventArgs.Empty);
     }
 
-    protected override void OnMouseClick(MouseEventArgs e)
+    protected override void OnMouseDown(MouseEventArgs e)
     {
-        for (int i = 0; i < Options.Length; i++)
-            if (Segment(i).Contains(e.Location)) Pick(i);
-        base.OnMouseClick(e);
+        base.OnMouseDown(e);
+        if (e.Button != MouseButtons.Left || !Enabled) return;
+        dragging = true;
+        start = selected;
+        Set(Nearest(e.X), false);
     }
 
-    protected override void OnMouseMove(MouseEventArgs e) { Invalidate(); base.OnMouseMove(e); }
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        if (dragging) Set(Nearest(e.X), false);
+        base.OnMouseMove(e);
+    }
+
+    protected override void OnMouseUp(MouseEventArgs e)
+    {
+        if (dragging)
+        {
+            dragging = false;
+            Set(Nearest(e.X), false);
+            if (selected != start && Picked != null) Picked(this, EventArgs.Empty);
+        }
+        base.OnMouseUp(e);
+    }
 
     protected override bool IsInputKey(Keys key)
     {
-        return key == Keys.Left || key == Keys.Right || base.IsInputKey(key);
+        return key == Keys.Left || key == Keys.Right || key == Keys.Up || key == Keys.Down || base.IsInputKey(key);
     }
 
     protected override void OnKeyDown(KeyEventArgs e)
     {
-        int step = e.KeyCode == Keys.Left ? -1 : e.KeyCode == Keys.Right ? 1 : 0;
+        int step = e.KeyCode == Keys.Left || e.KeyCode == Keys.Down ? -1 : e.KeyCode == Keys.Right || e.KeyCode == Keys.Up ? 1 : 0;
+        if (e.KeyCode == Keys.Home) Set(Nearest(int.MinValue / 2), true);
+        else if (e.KeyCode == Keys.End) Set(Nearest(int.MaxValue / 2), true);
         for (int i = selected + step; step != 0 && i >= 0 && i < Options.Length; i += step)
-            if (!Off.Contains(i)) { Pick(i); break; }
+            if (!Off.Contains(i)) { Set(i, true); break; }
         base.OnKeyDown(e);
     }
 
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
-        var outline = new Rectangle(0, 0, Width - 1, Height - 1);
-        int r = Ui.Scaled(4);
-        var mouse = PointToClient(MousePosition);
-        g.SetClip(Ui.Rounded(outline, r));
-        for (int i = 0; i < Options.Length; i++)
+        int y = TrackY, bar = Ui.Scaled(4), tick = Ui.Scaled(10), last = Options.Length - 1;
+        var accent = Enabled ? Ui.Accent : Ui.Dim;
+        Ui.Fill(g, new Rectangle(X(0), y - bar / 2, X(last) - X(0), bar), bar / 2, Ui.Outline);
+        if (selected > 0) Ui.Fill(g, new Rectangle(X(0), y - bar / 2, X(selected) - X(0), bar), bar / 2, accent);
+        for (int i = 0; i <= last; i++)
         {
-            var box = Segment(i);
-            bool on = i == selected;
-            if (on) using (var brush = new SolidBrush(Ui.Accent)) g.FillRectangle(brush, box);
-            else if (Hover && box.Contains(mouse) && !Off.Contains(i)) using (var brush = new SolidBrush(Ui.CardHover)) g.FillRectangle(brush, box);
-            if (i > 0) using (var pen = new Pen(Ui.FieldBorder)) g.DrawLine(pen, box.X, 0, box.X, Height);
-            TextRenderer.DrawText(g, Options[i], on ? Ui.StrongFont : Ui.TextFont, box, on ? Ui.AccentText : Off.Contains(i) ? Ui.Dim : Ui.Text,
-                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+            using (var brush = new SolidBrush(i <= selected ? accent : Ui.Outline)) g.FillRectangle(brush, X(i) - Ui.Scaled(1), y - tick / 2, Ui.Scaled(2), tick);
+            var label = new Rectangle(X(i) - edge, y + Ui.Scaled(14), 2 * edge, Ui.Scaled(18));
+            TextRenderer.DrawText(g, Options[i], Ui.SmallFont, label, i == selected ? Ui.Text : Off.Contains(i) ? Ui.Dim : Ui.Muted,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.Top | TextFormatFlags.NoPadding);
         }
-        g.ResetClip();
-        Ui.Stroke(g, outline, r, Ui.FieldBorder, 1);
-        if (selected >= 0) FocusRing(g, Segment(selected), r);
+        if (selected < 0) return;
+        int at = X(selected), knob = Ui.Scaled(20), inner = Ui.Scaled(Hover || dragging ? 14 : 12);
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        using (var brush = new SolidBrush(Ui.Control)) g.FillEllipse(brush, at - knob / 2, y - knob / 2, knob, knob);
+        using (var brush = new SolidBrush(accent)) g.FillEllipse(brush, at - inner / 2, y - inner / 2, inner, inner);
+        FocusRing(g, new Rectangle(at - knob / 2 - 3, y - knob / 2 - 3, knob + 6, knob + 6), knob / 2 + 3);
+    }
+}
+
+// A drop-down shown as plain text and a chevron; clicking opens a Windows 11 style list over it. Setting Value never
+// sends Picked, so a sync can't write anything. A value missing from the list (hand-edited, or set by other software)
+// is added in order so it still shows.
+sealed class Choice : Painted
+{
+    readonly List<int> values;
+    readonly Func<int, string> label;
+    readonly ChoiceList list;
+    int value;
+    bool closedByThisClick;
+    public event EventHandler Picked;
+
+    public Choice(IEnumerable<int> values, Func<int, string> label)
+    {
+        this.values = values.ToList();
+        this.label = label;
+        value = this.values[0];
+        AccessibleRole = AccessibleRole.ComboBox;
+        list = new ChoiceList(this);
+        // The click that closes the list by landing on this control would otherwise open it again.
+        list.Closed += (s, e) => closedByThisClick = e.CloseReason == ToolStripDropDownCloseReason.AppClicked && ClientRectangle.Contains(PointToClient(MousePosition));
+        Fit();
+    }
+
+    public IList<int> Values { get { return values; } }
+    public string Label(int v) { return label(v); }
+
+    public int Value
+    {
+        get { return value; }
+        set
+        {
+            if (!values.Contains(value)) values.Insert(values.Count(v => v < value), value);
+            if (this.value == value) return;
+            this.value = value;
+            Fit();
+        }
+    }
+
+    internal void Pick(int v)
+    {
+        if (v == value) return;
+        Value = v;
+        AccessibilityNotifyClients(AccessibleEvents.ValueChange, -1);
+        if (Picked != null) Picked(this, EventArgs.Empty);
+    }
+
+    void Fit()
+    {
+        Size = new Size(TextRenderer.MeasureText(label(value), Font).Width + Ui.Scaled(40), Ui.Scaled(32));
+        Invalidate();
+    }
+
+    protected override string AccessibleText { get { return label(value); } }
+
+    protected override void OnClick(EventArgs e)
+    {
+        base.OnClick(e);
+        if (closedByThisClick) closedByThisClick = false;
+        else if (!list.Visible) list.Open();
+    }
+
+    protected override void OnMouseLeave(EventArgs e) { closedByThisClick = false; base.OnMouseLeave(e); }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) list.Dispose();
+        base.Dispose(disposing);
+    }
+
+    protected override bool IsInputKey(Keys key)
+    {
+        return key == Keys.Up || key == Keys.Down || base.IsInputKey(key);
+    }
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        int at = values.IndexOf(value);
+        if (e.KeyCode == Keys.Down && e.Alt) list.Open();
+        else if (e.KeyCode == Keys.Up && at > 0) Pick(values[at - 1]);
+        else if (e.KeyCode == Keys.Down && at < values.Count - 1) Pick(values[at + 1]);
+        base.OnKeyDown(e);
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        var box = new Rectangle(0, 0, Width - 1, Height - 1);
+        if (Hover || list.Visible) Ui.Fill(g, box, Ui.Scaled(4), ChoiceList.Row);
+        TextRenderer.DrawText(g, label(value), Font, new Rectangle(Ui.Scaled(10), 0, Width, Height), Enabled ? Ui.Text : Ui.Dim,
+            TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
+        using (var font = Ui.GlyphFont(12))
+            Ui.Glyph(g, "", font, Ui.Muted, new Rectangle(Width - Ui.Scaled(28), 0, Ui.Scaled(20), Height));
+        FocusRing(g, box, Ui.Scaled(4));
+    }
+}
+
+// The open list, placed so the current value sits right over the closed control, as Windows 11 does.
+sealed class ChoiceList : ToolStripDropDown
+{
+    public static readonly Color Back = Color.FromArgb(0x2c, 0x2c, 0x2c);
+    public static readonly Color Border = Color.FromArgb(0x3d, 0x3d, 0x3d);
+    public static readonly Color Row = Color.FromArgb(0x38, 0x38, 0x38);
+    readonly Choice owner;
+    int hot = -1;
+
+    public ChoiceList(Choice owner)
+    {
+        this.owner = owner;
+        AutoSize = false;
+        Padding = Padding.Empty;
+        DoubleBuffered = true;
+        Font = Ui.TextFont;
+        Ui.RoundPopup(this, Border);
+    }
+
+    static int Inset { get { return Ui.Scaled(4); } }
+    static int RowHeight { get { return Ui.Scaled(34); } }
+    static int TextLeft { get { return Inset + Ui.Scaled(16); } }
+
+    public void Open()
+    {
+        var values = owner.Values;
+        int width = values.Max(v => TextRenderer.MeasureText(owner.Label(v), Font).Width) + TextLeft + Ui.Scaled(28);
+        Size = new Size(Math.Max(width, owner.Width), values.Count * RowHeight + 2 * Inset);
+        hot = values.IndexOf(owner.Value);
+        Show(owner, new Point(Ui.Scaled(10) - TextLeft, (owner.Height - RowHeight) / 2 - Inset - hot * RowHeight));
+    }
+
+    protected override void OnClosed(ToolStripDropDownClosedEventArgs e) { base.OnClosed(e); owner.Invalidate(); }
+
+    int RowAt(Point point)
+    {
+        int row = (point.Y - Inset) / RowHeight;
+        return point.Y >= Inset && row < owner.Values.Count ? row : -1;
+    }
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        base.OnMouseMove(e);
+        int row = RowAt(e.Location);
+        if (row >= 0 && row != hot) { hot = row; Invalidate(); }
+    }
+
+    protected override void OnMouseUp(MouseEventArgs e)
+    {
+        base.OnMouseUp(e);
+        int row = RowAt(e.Location);
+        if (e.Button == MouseButtons.Left && row >= 0) Choose(row);
+    }
+
+    void Choose(int row)
+    {
+        Close(ToolStripDropDownCloseReason.ItemClicked);
+        owner.Pick(owner.Values[row]);
+    }
+
+    protected override bool ProcessCmdKey(ref Message message, Keys key)
+    {
+        int count = owner.Values.Count;
+        if (key == Keys.Up || key == Keys.Down) { hot = Math.Max(0, Math.Min(count - 1, hot + (key == Keys.Up ? -1 : 1))); Invalidate(); return true; }
+        if ((key == Keys.Enter || key == Keys.Space) && hot >= 0) { Choose(hot); return true; }
+        return base.ProcessCmdKey(ref message, key);
+    }
+
+    protected override void OnPaintBackground(PaintEventArgs e) { e.Graphics.Clear(Back); }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        var values = owner.Values;
+        for (int i = 0; i < values.Count; i++)
+        {
+            var row = new Rectangle(Inset, Inset + i * RowHeight + Ui.Scaled(1), Width - 2 * Inset, RowHeight - Ui.Scaled(2));
+            bool current = values[i] == owner.Value;
+            if (current || i == hot) Ui.Fill(g, row, Ui.Scaled(4), Row);
+            if (current) Ui.Fill(g, new Rectangle(row.X, row.Y + row.Height / 2 - Ui.Scaled(8), Ui.Scaled(3), Ui.Scaled(16)), Ui.Scaled(2), Ui.Accent);
+            TextRenderer.DrawText(g, owner.Label(values[i]), Font, new Rectangle(TextLeft, row.Y, Width - TextLeft, row.Height), Ui.Text,
+                TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
+        }
     }
 }
 
