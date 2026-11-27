@@ -257,6 +257,8 @@ static class SelfTest
             choice.Value = 90;
             expect("a missing choice is added in order", string.Join(",", choice.Values), "30,60,90,120");
         }
+        expect("typed DPI is cleaned, rounded and kept in range", string.Join(" ", new[] { "1,200", "1234 DPI", "10", "99999", "", "abc" }
+            .Select(t => NumberBox.Parse(t, 50, 30000, 50, 800))), "1200 1250 50 30000 800 800");
         expect("sleep labels", Wlmouse.SleepLabel(30) + ", " + Wlmouse.SleepLabel(120) + ", " + Wlmouse.SleepLabel(0), "30 seconds, 2 minutes, Never");
 
         var stubborn = new FakeMouse { Stubborn = true };

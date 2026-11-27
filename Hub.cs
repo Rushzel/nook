@@ -300,18 +300,33 @@ sealed class Hub : Form, IMessageFilter
         var error = new TextBlock("", Ui.SmallFont, Ui.Warning, new Padding(0, Ui.Scaled(8), 0, 0));
         page.Controls.Add(error);
 
-        var stages = new StageCard();
-        stages.Added += (s, e) => SetStage(Mouse.Status.Stages.Count, 800);
-        stages.Picked += (s, e) =>
+        // One card per preset, as Windows settings does: click the card to use it, type or slide its DPI.
+        var presets = new Card[Wlmouse.StageMax];
+        var numbers = new NumberBox[Wlmouse.StageMax];
+        var sliders = new Slider[Wlmouse.StageMax];
+        var removes = new GlyphButton[Wlmouse.StageMax];
+        for (int i = 0; i < Wlmouse.StageMax; i++)
         {
-            int index = stages.PickedIndex;
-            Mouse.Send("active", c => c.SetActiveStage(index), st => st.ActiveStage = index);
-        };
-        var dpi = new Slider(1, Wlmouse.DpiMax / Wlmouse.DpiStep, v => (v * Wlmouse.DpiStep).ToString("N0"), Ui.Scaled(300), 100 / Wlmouse.DpiStep);
-        dpi.Committed += (s, e) => SetStage(Mouse.Status.ActiveStage, dpi.Value * Wlmouse.DpiStep);
-        var removeStage = new FlatButton("Remove");
-        removeStage.Click += (s, e) => SetStage(Mouse.Status.ActiveStage, 0);
-        var dpiCard = new Card("Stage DPI", "", dpi, removeStage);
+            int index = i;
+            string name = "Preset " + (i + 1);
+            var number = numbers[i] = new NumberBox(Wlmouse.DpiStep, Wlmouse.DpiMax, Wlmouse.DpiStep) { AccessibleName = name + " DPI" };
+            number.Committed += (s, e) => SetStage(index, number.Value);
+            var slider = sliders[i] = new Slider(1, Wlmouse.DpiMax / Wlmouse.DpiStep, v => (v * Wlmouse.DpiStep).ToString("N0"),
+                Ui.Scaled(240), 100 / Wlmouse.DpiStep, false) { AccessibleName = name + " DPI slider" };
+            slider.Changed += (s, e) => number.Value = slider.Value * Wlmouse.DpiStep;
+            slider.Committed += (s, e) => SetStage(index, slider.Value * Wlmouse.DpiStep);
+            var remove = removes[i] = new GlyphButton("\uE74D", "Remove " + name.ToLowerInvariant());
+            remove.Click += (s, e) => SetStage(index, 0);
+            var card = presets[i] = new Card(name, "", number, slider, remove);
+            card.MakePickable();
+            card.Click += (s, e) =>
+            {
+                if (!card.Marked) Mouse.Send("active", c => c.SetActiveStage(index), st => st.ActiveStage = index);
+            };
+        }
+        var addPreset = new FlatButton("Add");
+        addPreset.Click += (s, e) => SetStage(Mouse.Status.Stages.Count, 800);
+        var addCard = new Card("Add a preset", "Up to six. The DPI button on the mouse moves to the next preset", addPreset);
         var dpiGroup = Group("DPI");
 
         var polling = new Steps(PollingChoices.Select(r => r.ToString()).ToArray());
@@ -370,7 +385,7 @@ sealed class Hub : Form, IMessageFilter
 
         var groups = new[]
         {
-            new { Header = dpiGroup, Cards = new Control[] { stages, dpiCard } },
+            new { Header = dpiGroup, Cards = presets.Concat(new Control[] { addCard }).ToArray() },
             new { Header = performance, Cards = new Control[] { pollingCard, liftOffCard, debounceCard, motionCard, highSpeedCard, turboCard } },
             new { Header = sensor, Cards = new Control[] { angleCard, snappingCard, rippleCard } },
             new { Header = power, Cards = new Control[] { sleepCard, combosCard } },
@@ -389,22 +404,23 @@ sealed class Hub : Form, IMessageFilter
             hero.Show(status, state, Mouse.Pending);
             error.Text = Mouse.Error ?? "";
             bool known = status != null;
-            stages.Visible = known;
             note.Visible = known;
+            for (int i = 0; i < presets.Length; i++)
+            {
+                presets[i].Visible = known && i < status.Stages.Count;
+                if (!presets[i].Visible) continue;
+                var stage = status.Stages[i];
+                presets[i].Marked = i == status.ActiveStage;
+                presets[i].Subtitle = (presets[i].Marked ? "In use" : "Click to use") + (stage[0] == stage[1] ? ""
+                    : ". Horizontal " + stage[0].ToString("N0") + ", vertical " + stage[1].ToString("N0") + ". Changing it sets both to one number");
+                numbers[i].Value = stage[0];
+                sliders[i].Value = stage[0] / Wlmouse.DpiStep;
+                removes[i].Enabled = status.Stages.Count > 1;
+                presets[i].Invalidate();
+            }
+            addCard.Visible = known && status.Stages.Count < Wlmouse.StageMax;
             if (known)
             {
-                stages.Status = status;
-                stages.Invalidate();
-                if (status.ActiveStage >= 0 && status.ActiveStage < status.Stages.Count)
-                {
-                    var stage = status.Stages[status.ActiveStage];
-                    dpiCard.Text = "Stage " + (status.ActiveStage + 1) + " DPI";
-                    dpiCard.Subtitle = stage[0] == stage[1] ? "Drag in steps of 100, or use the arrow keys for steps of 50"
-                        : "Horizontal " + stage[0].ToString("N0") + ", vertical " + stage[1].ToString("N0") + ". Moving the slider sets both to one number";
-                    dpi.Value = stage[0] / Wlmouse.DpiStep;
-                    removeStage.Enabled = status.Stages.Count > 1;
-                    dpiCard.Invalidate();
-                }
                 polling.Off.Clear();
                 foreach (int i in Enumerable.Range(0, PollingChoices.Length))
                     if (!status.PollingRates.Contains(PollingChoices[i])) polling.Off.Add(i);
@@ -422,7 +438,6 @@ sealed class Hub : Form, IMessageFilter
                 turbo.Enabled = status.HighSpeed == true;
             }
             // Controls this model doesn't have are left out rather than shown greyed.
-            dpiCard.Visible = known && status.ActiveStage >= 0 && status.ActiveStage < status.Stages.Count;
             pollingCard.Visible = known && status.PollingHz > 0;
             liftOffCard.Visible = known && status.LiftOff != null;
             debounceCard.Visible = known && status.Debounce >= 0;
@@ -618,150 +633,5 @@ sealed class MouseHero : Painted
         if (percent > 0) Ui.Fill(g, new Rectangle(bar.X, bar.Y, Math.Max(bar.Height, bar.Width * percent / 100), bar.Height), bar.Height / 2, Ui.Text);
         TextRenderer.DrawText(g, charging, Ui.SmallFont, new Rectangle(x - Ui.Scaled(40), bar.Bottom + Ui.Scaled(4), barWidth + Ui.Scaled(40), Ui.Scaled(18)), Ui.Muted,
             TextFormatFlags.Right | TextFormatFlags.NoPadding);
-    }
-}
-
-// The DPI stage tiles: click makes a stage active, the last tile adds one. The slider under it changes the active stage.
-sealed class StageCard : Painted
-{
-    public MouseStatus Status;
-    public int PickedIndex;
-    public event EventHandler Added, Picked;
-    int focus;
-    const string Help = "Up to 6 stages. Click a stage to make it active, then set its DPI with the slider below. " +
-        "The DPI button on the mouse cycles through them.";
-
-    public StageCard()
-    {
-        BackColor = Ui.Card;
-        AccessibleRole = AccessibleRole.List;
-        AccessibleName = "DPI stages";
-        Margin = new Padding(0, 0, 0, Ui.Scaled(3));
-    }
-
-    int Count { get { return Status == null ? 0 : Status.Stages.Count; } }
-    bool CanAdd { get { return Count < Wlmouse.StageMax; } }
-    int TileCount { get { return Count + (CanAdd ? 1 : 0); } }
-
-    static string Value(int[] stage)
-    {
-        return stage[0] == stage[1] ? stage[0].ToString("N0") : stage[0].ToString("N0") + " × " + stage[1].ToString("N0");
-    }
-
-    string Label(int i)
-    {
-        return "Stage " + (i + 1) + (i == Status.ActiveStage ? " · active" : "");
-    }
-
-    List<Rectangle> Tiles(int width)
-    {
-        var boxes = new List<Rectangle>();
-        int pad = Ui.Scaled(16), gap = Ui.Scaled(8), x = pad, y = Ui.Scaled(14), h = Ui.Scaled(52);
-        for (int i = 0; i < TileCount; i++)
-        {
-            int w = i == Count ? Ui.Scaled(52) : Math.Max(Ui.Scaled(96), Math.Max(
-                TextRenderer.MeasureText(Value(Status.Stages[i]), Ui.NumberFont).Width, TextRenderer.MeasureText(Label(i), Ui.TinyFont).Width) + Ui.Scaled(24));
-            if (x + w > width - pad && x > pad) { x = pad; y += h + gap; }
-            boxes.Add(new Rectangle(x, y, w, h));
-            x += w + gap;
-        }
-        return boxes;
-    }
-
-    public override Size GetPreferredSize(Size proposed)
-    {
-        var boxes = Tiles(proposed.Width);
-        int bottom = boxes.Count == 0 ? Ui.Scaled(14) : boxes.Max(b => b.Bottom);
-        return new Size(proposed.Width, bottom + Ui.Scaled(10) + Ui.Measure(Help, Ui.SmallFont, proposed.Width - Ui.Scaled(32)).Height + Ui.Scaled(14));
-    }
-
-    int HitTest(Point point)
-    {
-        var boxes = Tiles(Width);
-        return boxes.FindIndex(b => b.Contains(point));
-    }
-
-    void Activate(int i)
-    {
-        if (i < 0 || i >= TileCount) return;
-        focus = i;
-        Invalidate();
-        if (i == Count)
-        {
-            if (Added != null) Added(this, EventArgs.Empty);
-        }
-        else if (i != Status.ActiveStage)
-        {
-            PickedIndex = i;
-            if (Picked != null) Picked(this, EventArgs.Empty);
-        }
-    }
-
-    protected override void OnMouseClick(MouseEventArgs e)
-    {
-        if (e.Button == MouseButtons.Left) Activate(HitTest(e.Location));
-        base.OnMouseClick(e);
-    }
-
-    protected override void OnMouseMove(MouseEventArgs e) { Invalidate(); base.OnMouseMove(e); }
-
-    protected override bool IsInputKey(Keys key)
-    {
-        return key == Keys.Left || key == Keys.Right || base.IsInputKey(key);
-    }
-
-    protected override void OnKeyDown(KeyEventArgs e)
-    {
-        if (Status == null) return;
-        if (e.KeyCode == Keys.Left || e.KeyCode == Keys.Right)
-        {
-            focus = Math.Max(0, Math.Min(TileCount - 1, focus + (e.KeyCode == Keys.Left ? -1 : 1)));
-            AccessibilityNotifyClients(AccessibleEvents.ValueChange, -1);
-            Invalidate();
-        }
-        else if (e.KeyCode == Keys.Space || e.KeyCode == Keys.Enter) Activate(focus);
-        e.Handled = true;
-    }
-
-    protected override string AccessibleText
-    {
-        get
-        {
-            if (Status == null || focus >= TileCount) return "";
-            return focus == Count ? "Add a stage" : Label(focus) + ", " + Value(Status.Stages[focus]) + " DPI";
-        }
-    }
-
-    protected override void OnPaint(PaintEventArgs e)
-    {
-        var g = e.Graphics;
-        g.Clear(Ui.Pane);
-        Ui.Fill(g, new Rectangle(0, 0, Width - 1, Height - 1), Ui.Scaled(6), Ui.Card);
-        if (Status == null) return;
-        var boxes = Tiles(Width);
-        var mouse = PointToClient(MousePosition);
-        int r = Ui.Scaled(6);
-        for (int i = 0; i < boxes.Count; i++)
-        {
-            var box = boxes[i];
-            bool on = i < Count && i == Status.ActiveStage;
-            Ui.Fill(g, box, r, Hover && box.Contains(mouse) ? Ui.CardHover : Ui.Field);
-            if (on) Ui.Stroke(g, Rectangle.Inflate(box, -1, -1), r, Ui.Accent, 2);
-            else if (i == Count)
-                using (var pen = new Pen(Ui.Outline) { DashStyle = System.Drawing.Drawing2D.DashStyle.Dash })
-                using (var path = Ui.Rounded(box, r))
-                    g.DrawPath(pen, path);
-            else Ui.Stroke(g, box, r, Ui.FieldBorder, 1);
-            if (i == Count)
-                Ui.Glyph(g, "\uE710", Ui.GlyphFont(14), Ui.Muted, box);
-            else
-            {
-                TextRenderer.DrawText(g, Label(i), Ui.TinyFont, new Rectangle(box.X + Ui.Scaled(12), box.Y + Ui.Scaled(7), box.Width, Ui.Scaled(16)), Ui.Muted, TextFormatFlags.NoPadding);
-                TextRenderer.DrawText(g, Value(Status.Stages[i]), Ui.NumberFont, new Rectangle(box.X + Ui.Scaled(12), box.Y + Ui.Scaled(24), box.Width, Ui.Scaled(22)), Ui.Text, TextFormatFlags.NoPadding);
-            }
-            if (i == focus) FocusRing(g, Rectangle.Inflate(box, 2, 2), r + 2);
-        }
-        int top = boxes.Max(b => b.Bottom) + Ui.Scaled(10);
-        Ui.Write(g, Help, Ui.SmallFont, Ui.Muted, new Rectangle(Ui.Scaled(16), top, Width - Ui.Scaled(32), Height - top));
     }
 }

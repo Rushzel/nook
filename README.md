@@ -7,7 +7,7 @@
 
 Three small taskbar icons in one app: switch your screen resolution, keep the PC awake, and see your WLmouse battery. One window holds every setting, including the mouse's own DPI, polling rate and sensor settings.
 
-<p align="center"><img src="docs/mouse.png" width="720" alt="The Nook window on the Mouse page, showing the battery level, DPI stages and polling rate"></p>
+<p align="center"><img src="docs/mouse.png" width="720" alt="The Nook window on the Mouse page, showing the battery level and the DPI presets"></p>
 
 Nook started as three separate apps: Resolution Switch, Mouse Nudge and Mouse Battery. Each did one job well, but three apps meant three things to install and update, three right-click menus, and no place to change their settings without editing a text file. Nook keeps the three icons exactly as they were and adds one window behind them.
 
@@ -37,7 +37,7 @@ The icons are drawn the way Windows draws its own: white on a dark taskbar, blac
 
 - **Display**: your list of modes. Pick one to switch to it, add, edit, reorder or delete modes. Each mode is a resolution, an optional refresh rate, and whether to stretch it to fill the screen. Changing resolution never drops your refresh rate to 60 Hz.
 - **Stay awake**: how often the mouse is nudged, whether the screens black out after a while (good for OLED screens), and whether the cup starts on.
-- **Mouse**: battery, DPI stages, polling rate, lift-off distance, click debounce, Motion Sync, high-speed and turbo modes, sensor angle, angle snapping, ripple control, sleep time and button combinations. Only what your mouse supports is shown.
+- **Mouse**: battery, DPI presets you can type or slide, polling rate, lift-off distance, click debounce, Motion Sync, high-speed and turbo modes, sensor angle, angle snapping, ripple control, sleep time and button combinations. Only what your mouse supports is shown.
 - **General**: start with Windows, which icons to show, and a check for a newer version.
 
 <p align="center"><img src="docs/stay-awake.png" width="720" alt="The Nook window on the Stay awake page"></p>

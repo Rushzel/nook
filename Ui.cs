@@ -316,6 +316,7 @@ class Card : Painted
 {
     public string Glyph, Subtitle;
     public Font GlyphFont;
+    public bool Marked;
     Control leading;
     public readonly List<Control> Accessories = new List<Control>();
     static readonly Font DefaultGlyphFont = Ui.GlyphFont(18);
@@ -340,6 +341,18 @@ class Card : Painted
         if (string.IsNullOrEmpty(control.AccessibleName)) control.AccessibleName = Text;
         if (string.IsNullOrEmpty(control.AccessibleDescription)) control.AccessibleDescription = Subtitle;
     }
+
+    // A card that is itself a choice: clicking it, or Space on it, picks it, and Marked shows the one picked.
+    public void MakePickable()
+    {
+        SetStyle(ControlStyles.Selectable, true);
+        TabStop = true;
+        AccessibleRole = AccessibleRole.RadioButton;
+    }
+
+    bool Pickable { get { return GetStyle(ControlStyles.Selectable); } }
+
+    protected override AccessibleStates States { get { return base.States | (Marked ? AccessibleStates.Checked : 0); } }
 
     // A control in the glyph's place, such as the radio on a display mode.
     public Control Leading
@@ -393,7 +406,10 @@ class Card : Painted
     {
         var g = e.Graphics;
         g.Clear(Parent != null ? Parent.BackColor : Ui.Pane);
-        Ui.Fill(g, new Rectangle(0, 0, Width - 1, Height - 1), Ui.Scaled(6), BackColor);
+        var box = new Rectangle(0, 0, Width - 1, Height - 1);
+        Ui.Fill(g, box, Ui.Scaled(6), Pickable && Hover ? Ui.CardHover : BackColor);
+        if (Marked) Ui.Fill(g, new Rectangle(0, Ui.Scaled(12), Ui.Scaled(3), Height - Ui.Scaled(24)), Ui.Scaled(2), Ui.Accent);
+        if (Pickable) FocusRing(g, box, Ui.Scaled(6));
         if (Glyph != null)
             Ui.Glyph(g, Glyph, GlyphFont ?? DefaultGlyphFont, Ui.Text, new Rectangle(Pad, 0, Ui.Scaled(24), Height));
         int available = Width - TextLeft - AccessoriesWidth() - Pad;
@@ -703,6 +719,13 @@ sealed class ChoiceList : ToolStripDropDown
         Show(owner, new Point(Ui.Scaled(10) - TextLeft, (owner.Height - RowHeight) / 2 - Inset - hot * RowHeight));
     }
 
+    // A ToolStripDropDown with no items cancels its own opening; this one paints its rows itself instead of using items.
+    protected override void OnOpening(System.ComponentModel.CancelEventArgs e)
+    {
+        e.Cancel = false;
+        base.OnOpening(e);
+    }
+
     protected override void OnClosed(ToolStripDropDownClosedEventArgs e) { base.OnClosed(e); owner.Invalidate(); }
 
     int RowAt(Point point)
@@ -762,20 +785,22 @@ sealed class Slider : Painted
 {
     readonly int min, max, track, snap;
     readonly Func<int, string> format;
+    readonly bool showValue;
     int value, start;
     bool dragging;
-    public event EventHandler Committed;
+    public event EventHandler Changed, Committed;
 
     // A drag lands on multiples of snap; the arrow keys still move one step at a time.
-    public Slider(int min, int max, Func<int, string> format, int track = 0, int snap = 1)
+    public Slider(int min, int max, Func<int, string> format, int track = 0, int snap = 1, bool showValue = true)
     {
         this.min = min;
         this.max = max;
         this.format = format;
         this.track = track > 0 ? track : Ui.Scaled(220);
         this.snap = snap;
+        this.showValue = showValue;
         AccessibleRole = AccessibleRole.Slider;
-        Size = new Size(this.track + Ui.Scaled(64), Ui.Scaled(32));
+        Size = new Size(this.track + (showValue ? Ui.Scaled(64) : 0), Ui.Scaled(32));
     }
 
     public int Value
@@ -797,6 +822,7 @@ sealed class Slider : Painted
         value = v;
         Invalidate();
         if (changed) AccessibilityNotifyClients(AccessibleEvents.ValueChange, -1);
+        if (changed && Changed != null) Changed(this, EventArgs.Empty);
         if (commit && changed && Committed != null) Committed(this, EventArgs.Empty);
     }
 
@@ -860,9 +886,87 @@ sealed class Slider : Painted
         g.SmoothingMode = SmoothingMode.AntiAlias;
         using (var brush = new SolidBrush(Ui.Control)) g.FillEllipse(brush, at - knob / 2, Height / 2 - knob / 2, knob, knob);
         using (var brush = new SolidBrush(Enabled ? Ui.Accent : Ui.Dim)) g.FillEllipse(brush, at - inner / 2, Height / 2 - inner / 2, inner, inner);
-        TextRenderer.DrawText(g, format(value), Font, new Rectangle(this.track, 0, Width - this.track, Height), Ui.Text,
-            TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+        if (showValue)
+            TextRenderer.DrawText(g, format(value), Font, new Rectangle(this.track, 0, Width - this.track, Height), Ui.Text,
+                TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
         FocusRing(g, new Rectangle(at - knob / 2 - 3, Height / 2 - knob / 2 - 3, knob + 6, knob + 6), knob / 2 + 3);
+    }
+}
+
+// A number field in the Windows 11 look. Enter or leaving the field sends the number; Escape puts the last one back.
+sealed class NumberBox : Painted
+{
+    readonly TextBox field;
+    readonly int min, max, step;
+    int value;
+    public event EventHandler Committed;
+
+    public NumberBox(int min, int max, int step)
+    {
+        this.min = min;
+        this.max = max;
+        this.step = step;
+        TabStop = false;
+        SetStyle(ControlStyles.Selectable, false);
+        Size = new Size(Ui.Scaled(84), Ui.Scaled(32));
+        field = new TextBox { BorderStyle = BorderStyle.None, BackColor = Ui.Field, ForeColor = Ui.Text, Font = Ui.TextFont, TextAlign = HorizontalAlignment.Right };
+        field.SetBounds(Ui.Scaled(10), (Height - field.PreferredHeight) / 2, Width - Ui.Scaled(20), field.PreferredHeight);
+        field.Leave += (s, e) => Commit();
+        field.GotFocus += (s, e) => Invalidate();
+        field.LostFocus += (s, e) => Invalidate();
+        Controls.Add(field);
+    }
+
+    // Screen readers land on the text field, so it carries the name.
+    protected override void OnCreateControl()
+    {
+        field.AccessibleName = AccessibleName;
+        base.OnCreateControl();
+    }
+
+    public int Value
+    {
+        get { return value; }
+        set { this.value = value; if (!field.Focused) field.Text = value.ToString("N0"); }
+    }
+
+    // Digits only, so "1,200" and "1200 DPI" both work; rounded to the step and kept within the limits.
+    public static int Parse(string text, int min, int max, int step, int fallback)
+    {
+        string digits = new string(text.Where(char.IsDigit).ToArray());
+        long number;
+        if (digits.Length == 0 || !long.TryParse(digits, out number)) return fallback;
+        number = (long)Math.Round((double)number / step) * step;
+        return (int)Math.Max(min, Math.Min(max, number));
+    }
+
+    void Commit()
+    {
+        int typed = Parse(field.Text, min, max, step, value);
+        field.Text = typed.ToString("N0");
+        if (typed == value) return;
+        value = typed;
+        if (Committed != null) Committed(this, EventArgs.Empty);
+    }
+
+    // Caught here, before the hub's Escape closes the window.
+    protected override bool ProcessCmdKey(ref Message message, Keys key)
+    {
+        if (key == Keys.Enter) { Commit(); field.SelectAll(); return true; }
+        if (key == Keys.Escape) { field.Text = value.ToString("N0"); field.SelectAll(); return true; }
+        return base.ProcessCmdKey(ref message, key);
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.Clear(Parent != null ? Parent.BackColor : Ui.Card);
+        var box = new Rectangle(0, 0, Width - 1, Height - 1);
+        Ui.Fill(g, box, Ui.Scaled(4), Ui.Field);
+        Ui.Stroke(g, box, Ui.Scaled(4), Ui.FieldBorder, 1);
+        bool focused = field.Focused;
+        using (var brush = new SolidBrush(focused ? Ui.Accent : Ui.Outline))
+            g.FillRectangle(brush, Ui.Scaled(2), Height - (focused ? Ui.Scaled(2) : 1), Width - Ui.Scaled(4), focused ? Ui.Scaled(2) : 1);
     }
 }
 
