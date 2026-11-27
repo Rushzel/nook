@@ -246,6 +246,7 @@ static class SelfTest
         expect("active stage frame", fake.Sent.LastOrDefault(), "00 00 02 02 01 02 01 01");
         expect("stage edits", Wlmouse.StagesText(Wlmouse.WithStage(client.Last.Stages, 2, 1600)) + "; " + Wlmouse.StagesText(Wlmouse.WithStage(client.Last.Stages, 0, 0)),
             "400, 800, 1600; 800");
+        expect("stage edit sets both axes", Wlmouse.StagesText(Wlmouse.WithStage(read.Stages, 1, 1200)), "400, 1200, 1600, 4000x3200, 6400, 30000");
         expect("DPI limits", string.Join(" ", new[] { 50, 49, 125, 30000, 30050 }.Select(d => Wlmouse.ValidDpi(d) ? "ok" : "no")), "ok no no ok no");
         expect("bad DPI refused before sending", Error(() => client.SetStages(new List<int[]> { new[] { 425, 425 } })), "425 is not a supported DPI value.");
         expect("sleep labels", Wlmouse.SleepLabel(30) + ", " + Wlmouse.SleepLabel(120) + ", " + Wlmouse.SleepLabel(0), "30 seconds, 2 minutes, Never");

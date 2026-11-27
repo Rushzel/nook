@@ -293,6 +293,8 @@ sealed class Page : Panel
         }
         var wanted = new Size(0, y + Padding.Bottom);
         if (AutoScrollMinSize != wanted) AutoScrollMinSize = wanted;
+        // The base layout is what shows the scroll bar and sets how far the page can scroll.
+        base.OnLayout(e);
     }
 }
 
@@ -531,19 +533,22 @@ sealed class Segmented : Painted
 // Sends its value when the drag ends or a key moves it, so a drag doesn't queue a write for every step.
 sealed class Slider : Painted
 {
-    readonly int min, max;
+    readonly int min, max, track, snap;
     readonly Func<int, string> format;
-    int value;
+    int value, start;
     bool dragging;
     public event EventHandler Committed;
 
-    public Slider(int min, int max, Func<int, string> format)
+    // A drag lands on multiples of snap; the arrow keys still move one step at a time.
+    public Slider(int min, int max, Func<int, string> format, int track = 0, int snap = 1)
     {
         this.min = min;
         this.max = max;
         this.format = format;
+        this.track = track > 0 ? track : Ui.Scaled(220);
+        this.snap = snap;
         AccessibleRole = AccessibleRole.Slider;
-        Size = new Size(Ui.Scaled(220 + 64), Ui.Scaled(32));
+        Size = new Size(this.track + Ui.Scaled(64), Ui.Scaled(32));
     }
 
     public int Value
@@ -554,7 +559,7 @@ sealed class Slider : Painted
 
     protected override string AccessibleText { get { return format(value); } }
 
-    Rectangle Track { get { int knob = Ui.Scaled(20); return new Rectangle(knob / 2, Height / 2 - Ui.Scaled(2), Ui.Scaled(220) - knob, Ui.Scaled(4)); } }
+    Rectangle Track { get { int knob = Ui.Scaled(20); return new Rectangle(knob / 2, Height / 2 - Ui.Scaled(2), track - knob, Ui.Scaled(4)); } }
 
     int X(int v) { return Track.X + (int)((long)(v - min) * Track.Width / (max - min)); }
 
@@ -565,12 +570,13 @@ sealed class Slider : Painted
         value = v;
         Invalidate();
         if (changed) AccessibilityNotifyClients(AccessibleEvents.ValueChange, -1);
-        if (commit && Committed != null) Committed(this, EventArgs.Empty);
+        if (commit && changed && Committed != null) Committed(this, EventArgs.Empty);
     }
 
     int FromX(int x)
     {
-        return min + (int)Math.Round((double)(x - Track.X) * (max - min) / Track.Width);
+        int v = min + (int)Math.Round((double)(x - Track.X) * (max - min) / Track.Width);
+        return (int)Math.Round((double)v / snap) * snap;
     }
 
     protected override void OnMouseDown(MouseEventArgs e)
@@ -578,6 +584,7 @@ sealed class Slider : Painted
         base.OnMouseDown(e);
         if (e.Button != MouseButtons.Left || !Enabled) return;
         dragging = true;
+        start = value;
         Set(FromX(e.X), false);
     }
 
@@ -592,7 +599,9 @@ sealed class Slider : Painted
         if (dragging)
         {
             dragging = false;
-            Set(FromX(e.X), true);
+            Set(FromX(e.X), false);
+            // A click that lands back where it started writes nothing, so it can't flatten a separate X and Y DPI.
+            if (value != start && Committed != null) Committed(this, EventArgs.Empty);
         }
         base.OnMouseUp(e);
     }
@@ -624,7 +633,7 @@ sealed class Slider : Painted
         g.SmoothingMode = SmoothingMode.AntiAlias;
         using (var brush = new SolidBrush(Ui.Control)) g.FillEllipse(brush, at - knob / 2, Height / 2 - knob / 2, knob, knob);
         using (var brush = new SolidBrush(Enabled ? Ui.Accent : Ui.Dim)) g.FillEllipse(brush, at - inner / 2, Height / 2 - inner / 2, inner, inner);
-        TextRenderer.DrawText(g, format(value), Font, new Rectangle(Ui.Scaled(220), 0, Width - Ui.Scaled(220), Height), Ui.Text,
+        TextRenderer.DrawText(g, format(value), Font, new Rectangle(this.track, 0, Width - this.track, Height), Ui.Text,
             TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
         FocusRing(g, new Rectangle(at - knob / 2 - 3, Height / 2 - knob / 2 - 3, knob + 6, knob + 6), knob / 2 + 3);
     }

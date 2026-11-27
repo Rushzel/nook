@@ -280,14 +280,14 @@ static class Wlmouse
         return string.Join(", ", stages.Select(s => s[0] == s[1] ? s[0].ToString() : s[0] + "x" + s[1]));
     }
 
-    // dpi 0 removes the stage, an index equal to the count adds one; a Y that already differs from X is the
-    // mouse's separate-axis setting, and the hub shows one value per stage, so changing X must not flatten it.
+    // dpi 0 removes the stage, an index equal to the count adds one. The hub sets one number per stage, so a
+    // separate horizontal and vertical DPI, set by other software, becomes that one number.
     public static List<int[]> WithStage(IList<int[]> stages, int index, int dpi)
     {
         var table = stages.Select(s => (int[])s.Clone()).ToList();
         if (dpi == 0) table.RemoveAt(index);
         else if (index == table.Count) table.Add(new[] { dpi, dpi });
-        else table[index] = new[] { dpi, table[index][1] == table[index][0] ? dpi : table[index][1] };
+        else table[index] = new[] { dpi, dpi };
         return table;
     }
 

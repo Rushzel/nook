@@ -10,11 +10,11 @@ using System.Threading;
 using System.Windows.Forms;
 
 // The one window: Display, Stay awake, Mouse and General, as in docs/hub-mockup.html.
-sealed class Hub : Form
+sealed class Hub : Form, IMessageFilter
 {
     [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
 
-    const int SetIcon = 0x80;
+    const int SetIcon = 0x80, WheelMessage = 0x20A;
     const int SmallIcon = 0, BigIcon = 1;
     public const string Repository = "https://github.com/Rushzel/nook";
     const string LatestRelease = "https://api.github.com/repos/Rushzel/nook/releases/latest";
@@ -66,8 +66,10 @@ sealed class Hub : Form
         // The title bar is always dark, so it takes the white mark; the taskbar keeps the tile, which shows on either theme.
         // Sent after the form has set its own icons, which would otherwise replace it.
         HandleCreated += (s, e) => BeginInvoke((Action)(() => SendMessage(Handle, SetIcon, (IntPtr)SmallIcon, smallIcon.Handle)));
+        Application.AddMessageFilter(this);
         FormClosed += (s, e) =>
         {
+            Application.RemoveMessageFilter(this);
             open = null;
             Icons.Replace(smallIcon, null);
             Icons.Replace(bigIcon, null);
@@ -97,6 +99,17 @@ sealed class Hub : Form
         Controls.Add(body);
         Controls.Add(side);
         ShowPage("Display");
+    }
+
+    // The wheel scrolls the page under the window, whatever has focus, so it never changes a drop-down's value by accident.
+    // An open drop-down list is its own window outside the form, so it still scrolls itself.
+    public bool PreFilterMessage(ref Message m)
+    {
+        if (m.Msg != WheelMessage || shown == null) return false;
+        var target = Control.FromChildHandle(m.HWnd);
+        if (target == null || target.FindForm() != this) return false;
+        SendMessage(pages[shown].Handle, m.Msg, m.WParam, m.LParam);
+        return true;
     }
 
     public void ShowPage(string name)
@@ -302,12 +315,17 @@ sealed class Hub : Form
         page.Controls.Add(error);
 
         var stages = new StageCard();
-        stages.Edited += (s, e) => EditStage(stages.Status, stages.EditIndex);
+        stages.Added += (s, e) => SetStage(Mouse.Status.Stages.Count, 800);
         stages.Picked += (s, e) =>
         {
             int index = stages.PickedIndex;
             Mouse.Send("active", c => c.SetActiveStage(index), st => st.ActiveStage = index);
         };
+        var dpi = new Slider(1, Wlmouse.DpiMax / Wlmouse.DpiStep, v => (v * Wlmouse.DpiStep).ToString("N0"), Ui.Scaled(300), 100 / Wlmouse.DpiStep);
+        dpi.Committed += (s, e) => SetStage(Mouse.Status.ActiveStage, dpi.Value * Wlmouse.DpiStep);
+        var removeStage = new FlatButton("Remove");
+        removeStage.Click += (s, e) => SetStage(Mouse.Status.ActiveStage, 0);
+        var dpiCard = new Card("Stage DPI", "", dpi, removeStage);
         var dpiGroup = Group("DPI");
 
         var polling = new Segmented(PollingChoices.Select(r => r.ToString()).ToArray());
@@ -366,7 +384,7 @@ sealed class Hub : Form
 
         var groups = new[]
         {
-            new { Header = dpiGroup, Cards = new Control[] { stages } },
+            new { Header = dpiGroup, Cards = new Control[] { stages, dpiCard } },
             new { Header = performance, Cards = new Control[] { pollingCard, liftOffCard, debounceCard, motionCard, highSpeedCard, turboCard } },
             new { Header = sensor, Cards = new Control[] { angleCard, snappingCard, rippleCard } },
             new { Header = power, Cards = new Control[] { sleepCard, combosCard } },
@@ -391,6 +409,16 @@ sealed class Hub : Form
             {
                 stages.Status = status;
                 stages.Invalidate();
+                if (status.ActiveStage >= 0 && status.ActiveStage < status.Stages.Count)
+                {
+                    var stage = status.Stages[status.ActiveStage];
+                    dpiCard.Text = "Stage " + (status.ActiveStage + 1) + " DPI";
+                    dpiCard.Subtitle = stage[0] == stage[1] ? "Drag in steps of 100, or use the arrow keys for steps of 50"
+                        : "Horizontal " + stage[0].ToString("N0") + ", vertical " + stage[1].ToString("N0") + ". Moving the slider sets both to one number";
+                    dpi.Value = stage[0] / Wlmouse.DpiStep;
+                    removeStage.Enabled = status.Stages.Count > 1;
+                    dpiCard.Invalidate();
+                }
                 polling.Off.Clear();
                 foreach (int i in Enumerable.Range(0, PollingChoices.Length))
                     if (!status.PollingRates.Contains(PollingChoices[i])) polling.Off.Add(i);
@@ -408,6 +436,7 @@ sealed class Hub : Form
                 turbo.Enabled = status.HighSpeed == true;
             }
             // Controls this model doesn't have are left out rather than shown greyed.
+            dpiCard.Visible = known && status.ActiveStage >= 0 && status.ActiveStage < status.Stages.Count;
             pollingCard.Visible = known && status.PollingHz > 0;
             liftOffCard.Visible = known && status.LiftOff != null;
             debounceCard.Visible = known && status.Debounce >= 0;
@@ -434,14 +463,13 @@ sealed class Hub : Form
         if (on.HasValue) toggle.On = on.Value;
     }
 
-    void EditStage(MouseStatus status, int index)
+    // dpi 0 removes the stage; an index equal to the count adds one.
+    void SetStage(int index, int dpi)
     {
-        if (status == null) return;
-        bool adding = index >= status.Stages.Count;
-        if (adding && status.Stages.Count >= Wlmouse.StageMax) return;
-        int start = status.Stages.Count == 0 ? 800 : status.Stages[Math.Min(index, status.Stages.Count - 1)][0];
-        int dpi = StageDialog.Ask(this, index + 1, start, !adding && status.Stages.Count > 1);
-        if (dpi < 0) return;
+        var status = Mouse.Status;
+        if (status == null || index < 0) return;
+        if (dpi == 0 && status.Stages.Count < 2) return;
+        if (index >= status.Stages.Count && status.Stages.Count >= Wlmouse.StageMax) return;
         var table = Wlmouse.WithStage(status.Stages, index, dpi);
         Mouse.Send("stages", c => c.SetStages(table), st =>
         {
@@ -607,14 +635,14 @@ sealed class MouseHero : Painted
     }
 }
 
-// The DPI stage tiles: click makes a stage active, double-click or Enter changes its number, the last tile adds one.
+// The DPI stage tiles: click makes a stage active, the last tile adds one. The slider under it changes the active stage.
 sealed class StageCard : Painted
 {
     public MouseStatus Status;
-    public int EditIndex, PickedIndex;
-    public event EventHandler Edited, Picked;
+    public int PickedIndex;
+    public event EventHandler Added, Picked;
     int focus;
-    const string Help = "Up to 6 stages, 50 to 30,000 in steps of 50. Click a stage to make it active, double-click to change its number. " +
+    const string Help = "Up to 6 stages. Click a stage to make it active, then set its DPI with the slider below. " +
         "The DPI button on the mouse cycles through them.";
 
     public StageCard()
@@ -667,15 +695,14 @@ sealed class StageCard : Painted
         return boxes.FindIndex(b => b.Contains(point));
     }
 
-    void Activate(int i, bool edit)
+    void Activate(int i)
     {
         if (i < 0 || i >= TileCount) return;
         focus = i;
         Invalidate();
-        if (edit || i == Count)
+        if (i == Count)
         {
-            EditIndex = i;
-            if (Edited != null) Edited(this, EventArgs.Empty);
+            if (Added != null) Added(this, EventArgs.Empty);
         }
         else if (i != Status.ActiveStage)
         {
@@ -686,15 +713,8 @@ sealed class StageCard : Painted
 
     protected override void OnMouseClick(MouseEventArgs e)
     {
-        if (e.Button == MouseButtons.Left) Activate(HitTest(e.Location), false);
+        if (e.Button == MouseButtons.Left) Activate(HitTest(e.Location));
         base.OnMouseClick(e);
-    }
-
-    protected override void OnMouseDoubleClick(MouseEventArgs e)
-    {
-        int i = HitTest(e.Location);
-        if (i >= 0 && i < Count) Activate(i, true);
-        base.OnMouseDoubleClick(e);
     }
 
     protected override void OnMouseMove(MouseEventArgs e) { Invalidate(); base.OnMouseMove(e); }
@@ -713,8 +733,7 @@ sealed class StageCard : Painted
             AccessibilityNotifyClients(AccessibleEvents.ValueChange, -1);
             Invalidate();
         }
-        else if (e.KeyCode == Keys.Space) Activate(focus, false);
-        else if (e.KeyCode == Keys.Enter || e.KeyCode == Keys.F2) Activate(focus, true);
+        else if (e.KeyCode == Keys.Space || e.KeyCode == Keys.Enter) Activate(focus);
         e.Handled = true;
     }
 
@@ -758,66 +777,5 @@ sealed class StageCard : Painted
         }
         int top = boxes.Max(b => b.Bottom) + Ui.Scaled(10);
         Ui.Write(g, Help, Ui.SmallFont, Ui.Muted, new Rectangle(Ui.Scaled(16), top, Width - Ui.Scaled(32), Height - top));
-    }
-}
-
-// Asks for one stage's DPI; returns the number, 0 to remove the stage, or -1 when cancelled.
-static class StageDialog
-{
-    public static int Ask(IWin32Window owner, int stage, int start, bool canRemove)
-    {
-        using (var form = new Form
-        {
-            Text = "DPI stage " + stage,
-            Font = Ui.TextFont,
-            AutoScaleMode = AutoScaleMode.None,
-            FormBorderStyle = FormBorderStyle.FixedDialog,
-            MaximizeBox = false,
-            MinimizeBox = false,
-            ShowIcon = false,
-            ShowInTaskbar = false,
-            AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            Padding = new Padding(Ui.Scaled(12)),
-            StartPosition = FormStartPosition.CenterParent,
-        })
-        {
-            var box = new TextBox { Text = start.ToString(), Width = Ui.Scaled(140), AccessibleName = "DPI" };
-            var hint = new Label { Text = "50 to 30,000, in steps of 50.", AutoSize = true, ForeColor = Ui.Muted, Margin = new Padding(Ui.Scaled(3), Ui.Scaled(8), Ui.Scaled(3), Ui.Scaled(3)) };
-            var ok = Ui.DialogButton("OK");
-            var cancel = Ui.DialogButton("Cancel");
-            var remove = Ui.DialogButton("Remove stage");
-            cancel.DialogResult = DialogResult.Cancel;
-            remove.Visible = canRemove;
-            int result = -1;
-            ok.Click += (s, e) =>
-            {
-                int dpi;
-                if (!int.TryParse(box.Text.Replace(",", "").Trim(), out dpi) || !Wlmouse.ValidDpi(dpi))
-                {
-                    hint.ForeColor = Ui.Warning;
-                    box.Focus();
-                    return;
-                }
-                result = dpi;
-                form.DialogResult = DialogResult.OK;
-            };
-            remove.Click += (s, e) => { result = 0; form.DialogResult = DialogResult.OK; };
-            form.AcceptButton = ok;
-            form.CancelButton = cancel;
-            var grid = new TableLayoutPanel { ColumnCount = 2, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Dock = DockStyle.Fill };
-            grid.Controls.Add(new Label { Text = "DPI", AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(Ui.Scaled(3), Ui.Scaled(6), Ui.Scaled(12), Ui.Scaled(6)) }, 0, 0);
-            grid.Controls.Add(box, 1, 0);
-            grid.Controls.Add(hint, 1, 1);
-            var buttons = new FlowLayoutPanel { FlowDirection = FlowDirection.RightToLeft, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, Anchor = AnchorStyles.Right, Margin = new Padding(0, Ui.Scaled(12), 0, 0) };
-            buttons.Controls.Add(cancel);
-            buttons.Controls.Add(ok);
-            buttons.Controls.Add(remove);
-            grid.Controls.Add(buttons, 0, 2);
-            grid.SetColumnSpan(buttons, 2);
-            form.Controls.Add(grid);
-            Ui.DarkDialog(form);
-            return form.ShowDialog(owner) == DialogResult.OK ? result : -1;
-        }
     }
 }
