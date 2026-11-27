@@ -52,7 +52,7 @@ The icons are drawn the way Windows draws its own: white on a dark taskbar, blac
 
 ## Supported mice
 
-WLmouse mice on their receiver or cable that OpenMouse supports: Beast X, Beast X Pro, Beast Max, Beast Mini, Beast Mini Pro, Beast Miao, Beast G, Huan, Strider, Ying and Sword X. The Beast X 4K uses a different protocol and isn't supported yet. Other mice show "No WLmouse found" on the Mouse page; the display and stay awake icons still work.
+WLmouse mice on their receiver or cable that OpenMouse supports: Beast X, Beast X Pro, Beast X Max, Beast Mini, Beast Mini Pro, Beast Miao, Beast G, Huan, Strider, Ying and Sword X. The Beast X 4K uses a different protocol and isn't supported yet. Other mice show "No WLmouse found" on the Mouse page; the display and stay awake icons still work.
 
 ## Limits
 

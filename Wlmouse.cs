@@ -89,7 +89,7 @@ static class Wlmouse
         { 0xA866, "Beast Miao" }, { 0xA867, "Beast Miao" }, { 0xA868, "Beast Mini Pro" }, { 0xA869, "Beast Mini Pro" },
         { 0xA870, "Beast X Pro" }, { 0xA871, "Beast X Pro" }, { 0xA872, "Strider" }, { 0xA873, "Strider" },
         { 0xA874, "Ying" }, { 0xA875, "Ying" }, { 0xA878, "Sword X" }, { 0xA879, "Sword X" },
-        { 0xA880, "Beast Max" }, { 0xA881, "Beast Max" }, { 0xA882, "WLmouse 1K receiver" },
+        { 0xA880, "Beast X Max" }, { 0xA881, "Beast X Max" }, { 0xA882, "WLmouse 1K receiver" },
         { 0xA883, "Beast X" }, { 0xA884, "Beast X" }, { 0xA885, "Beast Mini" }, { 0xA886, "Beast Mini" },
     };
     static readonly HashSet<int> WiredProducts = new HashSet<int> { 0xA861, 0xA864, 0xA867, 0xA869, 0xA871, 0xA873, 0xA875, 0xA879, 0xA881, 0xA884, 0xA886 };

@@ -12,8 +12,8 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("Nook")]
 [assembly: AssemblyProduct("Nook")]
 [assembly: AssemblyDescription("Display modes, stay awake and WLmouse settings in the Windows tray")]
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.0.1.0")]
+[assembly: AssemblyFileVersion("1.0.1.0")]
 
 static class Nook
 {
@@ -52,7 +52,7 @@ static class Nook
     [DllImport("gdi32.dll")] static extern IntPtr CreateDIBSection(IntPtr dc, ref BitmapInfoHeader header, int usage, out IntPtr bits, IntPtr section, int offset);
     [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr handle);
 
-    public const string Version = "1.0.0";
+    public const string Version = "1.0.1";
     const int ForceDarkMenus = 2, ForceLightMenus = 3;
     const int MaskBitmap = 0x80, MaskStyle = 0x10, CheckOrBitmap = 0x04000000;
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";

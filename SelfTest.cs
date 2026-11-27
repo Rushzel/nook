@@ -216,7 +216,7 @@ static class SelfTest
         // Mouse settings from recorded frames.
         var fake = new FakeMouse();
         var read = fake.Client().ReadStatus();
-        expect("mouse name from the paired product", read.Name, "WLmouse Beast Max");
+        expect("mouse name from the paired product", read.Name, "WLmouse Beast X Max");
         expect("firmware", read.Firmware + " " + read.DongleFirmware, "2.7 2.7");
         expect("battery and profile", read.Battery + " " + read.Charging + " " + read.Profile, "50 False 1");
         expect("DPI stages", Wlmouse.StagesText(read.Stages) + " active " + read.ActiveStage, "400, 1000x800, 1600, 4000x3200, 6400, 30000 active 1");
