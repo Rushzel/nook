@@ -252,7 +252,12 @@ static class SelfTest
         var off = new HashSet<int> { 1, 2 };
         expect("steps skip unsupported options", string.Join(" ", new[] { 0, 70, 110, 160, 999 }.Select(x => Steps.Nearest(new[] { 0, 50, 100, 150 }, off, x))), "0 0 3 3 3");
         expect("steps with nothing supported", Steps.Nearest(new[] { 0, 50 }, new HashSet<int> { 0, 1 }, 20).ToString(), "-1");
-        expect("sleep labels",Wlmouse.SleepLabel(30) + ", " + Wlmouse.SleepLabel(120) + ", " + Wlmouse.SleepLabel(0), "30 seconds, 2 minutes, Never");
+        using (var choice = new Choice(new[] { 30, 60, 120 }, v => v.ToString()))
+        {
+            choice.Value = 90;
+            expect("a missing choice is added in order", string.Join(",", choice.Values), "30,60,90,120");
+        }
+        expect("sleep labels", Wlmouse.SleepLabel(30) + ", " + Wlmouse.SleepLabel(120) + ", " + Wlmouse.SleepLabel(0), "30 seconds, 2 minutes, Never");
 
         var stubborn = new FakeMouse { Stubborn = true };
         var kept = stubborn.Client();
